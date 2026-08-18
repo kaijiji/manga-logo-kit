@@ -248,6 +248,115 @@ function busyBackground(w, h) {
    3. 視認性の解析
    ========================================================================== */
 
+/** 各評価項目の説明文（タップ時のモーダルに表示） */
+const METRIC_INFO = {
+  survival96: {
+    title: 'サムネ残存率 (96px)',
+    what: '原寸の画像を電子書店の一覧サムネイル相当（幅96px）まで縮小したとき、線の「濃さ」がどれだけ保たれているかを示す割合です。',
+    why: '96px は検索結果一覧やランキングなど、作品が最も小さく表示される場面を想定しています。ここで潰れると、内容を見てもらう前に読者の目から外れてしまいます。',
+    how: '原寸でのインクの濃さの合計に対する、96px に縮小した後のインクの濃さの合計の比率として計算しています。',
+    target: '目安は 80% 以上。60% を下回ると一覧で判読が難しくなります。',
+  },
+  survival200: {
+    title: 'サムネ残存率 (200px)',
+    what: '幅200px 相当（単行本一覧や検索結果でよく使われるサイズ）まで縮小したときの、線の濃さの残存率です。',
+    why: '96px ほど極端ではないものの、実際にユーザーが最初に目にする機会が多いサイズです。ここが弱いと「詳細ページまで開けば読めるが、一覧では気づかれない」状態になります。',
+    how: '原寸でのインクの濃さの合計に対する、200px に縮小した後のインクの濃さの合計の比率です。',
+    target: '目安は 85% 以上。70% を下回ると注意が必要です。',
+  },
+  stroke96: {
+    title: '96px 時の平均線幅',
+    what: 'ロゴを構成する線が、96px 幅まで縮小したときに何ピクセルの太さとして残るかの推定値です。',
+    why: 'ディスプレイは 1px 未満の線を正確に描けません。1px を切ったあたりから線が霞んだりアンチエイリアスで消えたりし始めます。',
+    how: '線の内側 1px を削った状態と比較して実効的な太さを画素換算し、96px 幅相当に縮小した場合の値に換算しています。',
+    target: '目安は 1.5px 以上。1px を切ると危険域です。',
+  },
+  contrastWhite: {
+    title: '白背景コントラスト',
+    what: 'ロゴの平均インク色と、白背景との明るさの差を表す比率です（WCAG のコントラスト比と同じ考え方）。',
+    why: '薄い色・淡いグラデーションのロゴは、単体では綺麗でも白いページや帯の上では埋もれて見えなくなることがあります。',
+    how: '平均インク色の相対輝度と、白（輝度1.0）との比を計算しています。数値が大きいほど白地の上でくっきり見えます。',
+    target: '目安は 4.5 : 1 以上。3 : 1 を下回ると白背景でかなり沈みます。',
+  },
+  contrastBlack: {
+    title: '黒背景コントラスト',
+    what: 'ロゴの平均インク色と、濃色（黒に近い）背景との明るさの差を表す比率です。',
+    why: '単行本カバーや帯は濃い色のデザインも多く、暗い背景に乗せたときに文字が沈まないかを別途確認する必要があります。',
+    how: '平均インク色の相対輝度と、黒（輝度0）との比を計算しています。',
+    target: '目安は 4.5 : 1 以上。暗い箔色・紺色などは特に注意してください。',
+  },
+  size: {
+    title: '原本サイズ',
+    what: '前処理（余白トリム・白地抜き）を適用した後の画素サイズと、画面全体の平均インク色です。',
+    why: '書き出しの基準幅を決めるときの目安になります。原寸が小さいまま大きく引き伸ばすと、書き出し後の画質が荒れます。',
+    how: '',
+    target: '',
+  },
+};
+
+/** 0〜100 のスコアに変換する（value が target 以上で満点、0 で0点、線形補間） */
+function scoreLinear(value, min, target) {
+  const s = (value - min) / (target - min);
+  return Math.max(0, Math.min(100, s * 100));
+}
+
+const SCORE_WEIGHTS = {
+  survival96: 30,
+  survival200: 15,
+  stroke96: 25,
+  contrastWhite: 15,
+  contrastBlack: 15,
+};
+
+/** 視認性レポートを 100 点満点のスコアと、良い点・改善点のコメントに変換する */
+function computeScore(rep) {
+  const parts = {
+    survival96: scoreLinear(rep.survival, 0, 0.8),
+    survival200: scoreLinear(rep.survival200, 0, 0.85),
+    stroke96: scoreLinear(rep.strokeAtThumb, 0, 1.5),
+    contrastWhite: scoreLinear(rep.cWhite, 1, 4.5),
+    contrastBlack: scoreLinear(rep.cBlack, 1, 4.5),
+  };
+
+  let total = 0;
+  for (const key in SCORE_WEIGHTS) total += parts[key] * SCORE_WEIGHTS[key];
+  total = Math.round(total / 100);
+
+  const COMMENTS = {
+    survival96: {
+      good: 'サムネ残存率(96px)が高く、電子書店の一覧サイズでも文字の濃さがしっかり残ります。',
+      bad: 'サムネ残存率(96px)が低く、一覧サイズでは線が潰れて読みにくくなります。線を太らせるか要素を減らしてください。',
+    },
+    survival200: {
+      good: 'サムネ残存率(200px)が高く、単行本一覧や検索結果でも視認性が保たれます。',
+      bad: 'サムネ残存率(200px)が低めです。よく使われる200px幅で確認し、細部を太らせることを検討してください。',
+    },
+    stroke96: {
+      good: '96px時の線幅に余裕があり、縮小しても線が消えません。',
+      bad: '96px時の線幅が細く、縮小すると線が視認できなくなる恐れがあります。装飾線・副題まわりを太らせてください。',
+    },
+    contrastWhite: {
+      good: '白背景でのコントラストが十分で、明るい帯やページの上でもくっきり見えます。',
+      bad: '白背景でのコントラストが弱く、明るい背景の上で沈んで見える可能性があります。インク色を濃くするか縁取りを検討してください。',
+    },
+    contrastBlack: {
+      good: '黒背景でのコントラストが十分で、濃色カバーの上でも視認できます。',
+      bad: '黒背景でのコントラストが弱く、濃色カバーの上で沈んで見える可能性があります。白フチや明るい版を用意してください。',
+    },
+  };
+
+  const good = [], improve = [];
+  for (const key in SCORE_WEIGHTS) {
+    const s = parts[key];
+    if (s >= 80) good.push(COMMENTS[key].good);
+    else if (s < 65) improve.push(COMMENTS[key].bad);
+  }
+  if (!good.length) good.push('際立って優れている項目は現時点ではありません。');
+  if (!improve.length) improve.push('数値上、大きな改善点は見つかりませんでした。');
+
+  return { total, parts, good, improve };
+}
+
 function relLum(r, g, b) {
   const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
@@ -529,25 +638,53 @@ function renderCheck() {
   $('.msg', v).textContent = rep.message;
   box.appendChild(v);
 
-  // --- 数値 ---
+  // --- 総合スコア（100点満点）---
+  const score = computeScore(rep);
+  const scoreLevel = score.total >= 85 ? 'ok' : score.total >= 60 ? 'warn' : 'ng';
+  const sc = document.createElement('div');
+  sc.className = `scorecard ${scoreLevel}`;
+  sc.innerHTML = `
+    <div class="scorecard-head">
+      <div class="scorecard-num"><span class="n"></span><span class="max">/ 100点</span></div>
+      <div class="scorecard-bar"><div class="scorecard-fill"></div></div>
+    </div>
+    <div class="scorecard-lists">
+      <div class="scorecard-col good">
+        <h3>👍 評価できる点</h3>
+        <ul></ul>
+      </div>
+      <div class="scorecard-col improve">
+        <h3>📝 改善点</h3>
+        <ul></ul>
+      </div>
+    </div>`;
+  $('.scorecard-num .n', sc).textContent = score.total;
+  $('.scorecard-fill', sc).style.width = score.total + '%';
+  $('.scorecard-col.good ul', sc).append(...score.good.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  $('.scorecard-col.improve ul', sc).append(...score.improve.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  box.appendChild(sc);
+
+  // --- 数値（タップで各項目の説明を表示）---
   const strokeLevel = rep.strokeAtThumb >= 1.5 ? 'ok' : rep.strokeAtThumb >= 1.0 ? 'warn' : 'ng';
   const metrics = [
-    ['サムネ残存率 (96px)', pct(rep.survival), '縮小しても濃さを保った線の割合。80% 以上が目安。', lv(0.8, 0.6)(rep.survival)],
-    ['サムネ残存率 (200px)', pct(rep.survival200), '単行本一覧・検索結果でよく使われる幅。', lv(0.85, 0.7)(rep.survival200)],
-    ['96px 時の平均線幅', rep.strokeAtThumb.toFixed(2) + ' px', '1px を切ると線が消えはじめます。', strokeLevel],
-    ['白背景コントラスト', rep.cWhite.toFixed(1) + ' : 1', '平均インク色と白との比。4.5 以上が目安。', lv(4.5, 3)(rep.cWhite)],
-    ['黒背景コントラスト', rep.cBlack.toFixed(1) + ' : 1', '濃色カバーに乗せたときの比。', lv(4.5, 3)(rep.cBlack)],
-    ['原本サイズ', `${rep.size.w}×${rep.size.h}`, `平均インク色 ${rep.inkColor}`, ''],
+    ['survival96', 'サムネ残存率 (96px)', pct(rep.survival), '縮小しても濃さを保った線の割合。80% 以上が目安。', lv(0.8, 0.6)(rep.survival)],
+    ['survival200', 'サムネ残存率 (200px)', pct(rep.survival200), '単行本一覧・検索結果でよく使われる幅。', lv(0.85, 0.7)(rep.survival200)],
+    ['stroke96', '96px 時の平均線幅', rep.strokeAtThumb.toFixed(2) + ' px', '1px を切ると線が消えはじめます。', strokeLevel],
+    ['contrastWhite', '白背景コントラスト', rep.cWhite.toFixed(1) + ' : 1', '平均インク色と白との比。4.5 以上が目安。', lv(4.5, 3)(rep.cWhite)],
+    ['contrastBlack', '黒背景コントラスト', rep.cBlack.toFixed(1) + ' : 1', '濃色カバーに乗せたときの比。', lv(4.5, 3)(rep.cBlack)],
+    ['size', '原本サイズ', `${rep.size.w}×${rep.size.h}`, `平均インク色 ${rep.inkColor}`, ''],
   ];
   const mg = document.createElement('div');
   mg.className = 'metrics';
-  for (const [k, val, n, cls] of metrics) {
-    const m = document.createElement('div');
+  for (const [key, k, val, n, cls] of metrics) {
+    const m = document.createElement('button');
+    m.type = 'button';
     m.className = `metric ${cls}`;
-    m.innerHTML = `<div class="k"></div><div class="v"></div><div class="n"></div>`;
+    m.innerHTML = `<div class="k"></div><div class="v"></div><div class="n"></div><div class="tap">詳しく見る ›</div>`;
     $('.k', m).textContent = k;
     $('.v', m).textContent = val;
     $('.n', m).textContent = n;
+    m.onclick = () => openMetricModal(key);
     mg.appendChild(m);
   }
   box.appendChild(mg);
@@ -1028,7 +1165,46 @@ function loadSample(id) {
 }
 
 /* ==========================================================================
-   10. UI 配線
+   10. 評価項目モーダル
+   ========================================================================== */
+
+let modalReturnFocus = null;
+
+function openMetricModal(key) {
+  const info = METRIC_INFO[key];
+  const rep = state.report;
+  if (!info || !rep) return;
+
+  const rows = [];
+  if (info.what) rows.push(['これは何か', info.what]);
+  if (info.why) rows.push(['なぜ重要か', info.why]);
+  if (info.how) rows.push(['計算方法', info.how]);
+  if (info.target) rows.push(['目安', info.target]);
+
+  const body = $('#modalBody');
+  body.innerHTML = `
+    <h2></h2>
+    ${rows.map(([h]) => `<h3></h3><p></p>`).join('')}
+  `;
+  $('h2', body).textContent = info.title;
+  const hs = $$('h3', body), ps = $$('p', body);
+  rows.forEach(([h, t], i) => { hs[i].textContent = h; ps[i].textContent = t; });
+
+  modalReturnFocus = document.activeElement;
+  $('#modalOverlay').hidden = false;
+  document.body.classList.add('modal-open');
+  $('#modalClose').focus();
+}
+
+function closeMetricModal() {
+  $('#modalOverlay').hidden = true;
+  document.body.classList.remove('modal-open');
+  if (modalReturnFocus && modalReturnFocus.focus) modalReturnFocus.focus();
+  modalReturnFocus = null;
+}
+
+/* ==========================================================================
+   11. UI 配線
    ========================================================================== */
 
 /** 折りたたんだ状態でも今の設定が分かるように、見出しへ要約を出す */
@@ -1114,6 +1290,12 @@ function bind() {
 
   $('#btn-zip').onclick = exportZip;
   $$('.sample-group .btn').forEach(b => { b.onclick = () => loadSample(b.dataset.sample); });
+
+  $('#modalClose').onclick = closeMetricModal;
+  $('#modalOverlay').addEventListener('click', e => { if (e.target.id === 'modalOverlay') closeMetricModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('#modalOverlay').hidden) closeMetricModal();
+  });
 
   updateSettingsHint();
 }

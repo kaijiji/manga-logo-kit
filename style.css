@@ -377,7 +377,66 @@ input[type="text"]:focus { outline: none; border-color: var(--accent); }
 
 .verdict .msg { font-size: 13.5px; color: var(--text-2); line-height: 1.8; }
 
-/* 6項目 → デスクトップ3列×2行 / モバイル2列×3行。どちらも端が揃う */
+/* ==========================================================================
+   総合スコア
+   ========================================================================== */
+
+.scorecard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+
+.scorecard-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.scorecard-num { display: flex; align-items: baseline; gap: 6px; flex: none; }
+.scorecard-num .n { font-size: 40px; font-weight: 900; font-family: var(--mono); letter-spacing: -.02em; }
+.scorecard-num .max { font-size: 13px; color: var(--text-3); font-weight: 700; }
+
+.scorecard-bar {
+  flex: 1;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.scorecard-fill { height: 100%; border-radius: 999px; transition: width .3s; }
+
+.scorecard.ok   .scorecard-num .n { color: var(--ok); }
+.scorecard.ok   .scorecard-fill  { background: linear-gradient(90deg, #2bb872, var(--ok)); }
+.scorecard.warn .scorecard-num .n { color: var(--warn); }
+.scorecard.warn .scorecard-fill  { background: linear-gradient(90deg, #e0a022, var(--warn)); }
+.scorecard.ng   .scorecard-num .n { color: var(--ng); }
+.scorecard.ng   .scorecard-fill  { background: linear-gradient(90deg, #e0404f, var(--ng)); }
+
+.scorecard-lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.scorecard-col h3 {
+  font-size: 12px;
+  font-weight: 700;
+  margin: 0 0 8px;
+  color: var(--text-2);
+}
+.scorecard-col ul { margin: 0; padding: 0 0 0 18px; }
+.scorecard-col li { font-size: 12.5px; line-height: 1.75; color: var(--text-2); margin-bottom: 6px; }
+.scorecard-col li::marker { color: var(--text-3); }
+
+/* ==========================================================================
+   評価項目（タップで詳細）— 6項目 → デスクトップ3列×2行 / モバイル2列×3行
+   ========================================================================== */
+
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -392,13 +451,78 @@ input[type="text"]:focus { outline: none; border-color: var(--accent); }
   padding: 13px 15px;
   display: flex;
   flex-direction: column;
+  text-align: left;
+  font-family: var(--font);
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .13s, background .13s;
+  min-height: 108px;
 }
+.metric:hover, .metric:focus-visible { border-color: var(--line-2); background: var(--panel-2); }
+.metric:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 .metric .k { font-size: 11.5px; color: var(--text-3); }
 .metric .v { font-size: 24px; font-weight: 800; font-family: var(--mono); letter-spacing: -.02em; margin: 3px 0 2px; }
-.metric .n { font-size: 11.5px; color: var(--text-3); line-height: 1.6; margin-top: auto; }
+.metric .n { font-size: 11.5px; color: var(--text-3); line-height: 1.6; }
+.metric .tap { font-size: 10.5px; color: var(--accent-2); font-weight: 700; margin-top: auto; padding-top: 8px; }
 .metric.ok   .v { color: var(--ok); }
 .metric.warn .v { color: var(--warn); }
 .metric.ng   .v { color: var(--ng); }
+
+/* ==========================================================================
+   評価項目の詳細モーダル
+   ========================================================================== */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(6,6,9,.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  backdrop-filter: blur(2px);
+}
+.modal-overlay[hidden] { display: none; }
+
+body.modal-open { overflow: hidden; }
+
+.modal-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  max-height: min(78vh, 620px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  padding: 26px 22px 22px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+}
+
+.modal-close {
+  position: sticky;
+  float: right;
+  top: 0;
+  margin: -6px -4px 0 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 14px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.modal-close:hover { border-color: var(--text-3); color: var(--text); }
+
+#modalBody h2 { font-size: 17px; font-weight: 800; margin: 0 0 16px; padding-right: 40px; line-height: 1.5; }
+#modalBody h3 { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--accent-2); margin: 16px 0 6px; }
+#modalBody h3:first-of-type { margin-top: 0; }
+#modalBody p { font-size: 13.5px; line-height: 1.85; color: var(--text-2); margin: 0; }
 
 /* ==========================================================================
    セクション
@@ -595,12 +719,22 @@ input[type="text"]:focus { outline: none; border-color: var(--accent); }
   .verdict .badge { font-size: 17px; padding: 6px 16px; }
   .verdict .msg { font-size: 14px; }
 
-  /* --- 数値は2列×3行で端が揃う --- */
+  /* --- スコアカード：良い点/改善点は1列で積む --- */
+  .scorecard { padding: 15px 16px; }
+  .scorecard-head { gap: 14px; margin-bottom: 14px; }
+  .scorecard-num .n { font-size: 34px; }
+  .scorecard-lists { grid-template-columns: 1fr; gap: 14px; }
+
+  /* --- 数値は2列×3行で端が揃う。タップ領域は指のサイズを確保 --- */
   .metrics { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .metric { padding: 11px 12px; }
+  .metric { padding: 12px 12px; min-height: 116px; }
   .metric .k { font-size: 11px; }
   .metric .v { font-size: 21px; }
   .metric .n { font-size: 10.5px; margin-top: 4px; }
+  .metric .tap { font-size: 10px; }
+
+  .modal-overlay { padding: 16px; align-items: flex-end; }
+  .modal-sheet { max-width: none; max-height: 82vh; border-radius: 16px 16px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
 
   .section-title { font-size: 13px; margin: 26px 0 9px; }
   .section-note { font-size: 12.5px; }
