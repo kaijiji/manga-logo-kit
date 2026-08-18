@@ -1,0 +1,26 @@
+{
+  "name": "漫画ロゴ 納品キット & 視認性チェッカー",
+  "short_name": "ロゴ納品キット",
+  "description": "漫画のタイトルロゴを電子書店のサムネイル実寸・モノクロ・低コントラストで検証し、納品バリエーション一式をZIPで書き出すツール。",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e0e12",
+  "theme_color": "#15151b",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
